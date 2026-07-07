@@ -1,11 +1,21 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/pedido_proveedor_model.dart';
 
 class PedidoProveedorService {
   static const String _baseUrl = 'https://api.vidriobras.com';
+
+  Future<Map<String, String>> _headers() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('token');
+    if (token != null && token.isNotEmpty) {
+      return {'Authorization': 'Bearer $token'};
+    }
+    return <String, String>{};
+  }
 
   Future<PedidoProveedorResponse> obtenerProductosBajoStock({
     int maxCantidad = 10,
@@ -20,7 +30,9 @@ class PedidoProveedorService {
         },
       );
 
-      final response = await http.get(uri).timeout(const Duration(seconds: 12));
+        final response = await http
+          .get(uri, headers: await _headers())
+          .timeout(const Duration(seconds: 12));
       final json = jsonDecode(response.body);
 
       if (response.statusCode == 200 && json['success'] == true) {
@@ -62,7 +74,9 @@ class PedidoProveedorService {
         '$_baseUrl/api/flutter/productos/buscar',
       ).replace(queryParameters: {'q': texto, 'limit': limit.toString()});
 
-      final response = await http.get(uri).timeout(const Duration(seconds: 12));
+        final response = await http
+          .get(uri, headers: await _headers())
+          .timeout(const Duration(seconds: 12));
       final json = jsonDecode(response.body);
 
       if (response.statusCode == 200 && json['success'] == true) {

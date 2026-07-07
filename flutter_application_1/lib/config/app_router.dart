@@ -1,4 +1,5 @@
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../screens/inicio_screen.dart';
 import '../screens/login_screen.dart';
@@ -10,8 +11,29 @@ import '../screens/productos_screen.dart';
 import '../screens/portada_screen.dart';
 import '../widgets/scaffold_with_nav_bar.dart';
 
+Future<bool> _hasToken() async {
+  final prefs = await SharedPreferences.getInstance();
+  final token = prefs.getString('token');
+  return token != null && token.trim().isNotEmpty;
+}
+
 final GoRouter appRouter = GoRouter(
   initialLocation: '/portada',
+  redirect: (context, state) async {
+    final path = state.matchedLocation;
+    final needsAuth = path == '/productos';
+
+    if (!needsAuth) {
+      return null;
+    }
+
+    final loggedIn = await _hasToken();
+    if (!loggedIn) {
+      return '/login-almacen';
+    }
+
+    return null;
+  },
   routes: [
     // PORTADA / SPLASH
     GoRoute(

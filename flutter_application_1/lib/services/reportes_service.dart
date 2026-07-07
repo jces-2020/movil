@@ -1,4 +1,5 @@
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import '../models/reporte_model.dart';
 
@@ -6,6 +7,15 @@ import '../models/reporte_model.dart';
 class ReportesService {
   static const String _baseUrl =
       'https://Api.vidriobras.com/api/flutter/productos';
+
+  Future<Map<String, String>> _headers() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('token');
+    if (token != null && token.isNotEmpty) {
+      return {'Authorization': 'Bearer $token'};
+    }
+    return <String, String>{};
+  }
 
   /// Obtener reportes con filtros opcionales
   Future<ReportesResponse> obtenerReportes({
@@ -20,7 +30,7 @@ class ReportesService {
       if (productoId != null) url += '&producto_id=$productoId';
 
       final response = await http
-          .get(Uri.parse(url))
+          .get(Uri.parse(url), headers: await _headers())
           .timeout(const Duration(seconds: 10));
 
       final json = jsonDecode(response.body);
@@ -65,7 +75,10 @@ class ReportesService {
   Future<ResumenReportes> obtenerResumen({int dias = 30}) async {
     try {
       final response = await http
-          .get(Uri.parse('$_baseUrl/reportes/resumen?dias=$dias'))
+          .get(
+            Uri.parse('$_baseUrl/reportes/resumen?dias=$dias'),
+            headers: await _headers(),
+          )
           .timeout(const Duration(seconds: 10));
 
       final json = jsonDecode(response.body);

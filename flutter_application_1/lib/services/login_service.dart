@@ -64,7 +64,48 @@ class LoginService {
     String nombre,
     String codigoEmpresa,
   ) async {
-    return login(almacenId, nombre, codigoEmpresa);
+    try {
+      final loginRequest = LoginRequest(
+        areaId: almacenId,
+        nombre: nombre,
+        codigoEmpresa: codigoEmpresa,
+      );
+
+      final response = await http
+          .post(
+            Uri.parse('$_baseUrl/api/selector/login-almacen'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(loginRequest.toJson()),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      final data = jsonDecode(response.body);
+
+      if (response.statusCode == 200 && data['success'] == true) {
+        return LoginResponse(
+          success: true,
+          data: data['data'],
+          message: data['message'],
+        );
+      } else if (response.statusCode == 401) {
+        return LoginResponse(
+          success: false,
+          message: data['message'] ?? 'Usuario no tiene acceso a ALMACÉN',
+        );
+      } else if (response.statusCode == 403) {
+        return LoginResponse(
+          success: false,
+          message: data['message'] ?? 'Acceso denegado',
+        );
+      } else {
+        return LoginResponse(
+          success: false,
+          message: data['message'] ?? 'Error en servidor',
+        );
+      }
+    } catch (e) {
+      return LoginResponse(success: false, message: 'Error de conexión: $e');
+    }
   }
 
   /// Login genérico por área

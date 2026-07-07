@@ -1,4 +1,5 @@
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -6,6 +7,21 @@ import '../models/almacen_model.dart';
 
 class AlmacenService {
   static const String _baseUrl = 'https://api.vidriobras.com';
+
+  Future<Map<String, String>> _headers({bool jsonContent = false}) async {
+    final headers = <String, String>{};
+    if (jsonContent) {
+      headers['Content-Type'] = 'application/json';
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('token');
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
+
+    return headers;
+  }
 
   String _mapBackendError({
     String? message,
@@ -39,7 +55,9 @@ class AlmacenService {
         },
       );
 
-      final response = await http.get(uri).timeout(const Duration(seconds: 10));
+        final response = await http
+          .get(uri, headers: await _headers())
+          .timeout(const Duration(seconds: 10));
       final data = jsonDecode(response.body);
 
       if (response.statusCode == 200 && data['success'] == true) {
@@ -75,7 +93,9 @@ class AlmacenService {
         '$_baseUrl/api/flutter/productos/buscar',
       ).replace(queryParameters: {'q': q, 'limit': limit.toString()});
 
-      final response = await http.get(uri).timeout(const Duration(seconds: 10));
+        final response = await http
+          .get(uri, headers: await _headers())
+          .timeout(const Duration(seconds: 10));
       final data = jsonDecode(response.body);
 
       if (response.statusCode == 200 && data['success'] == true) {
@@ -112,6 +132,7 @@ class AlmacenService {
         // enviar multipart con bytes
         final uri = Uri.parse('$_baseUrl/api/flutter/productos/registrar');
         final requestMultipart = http.MultipartRequest('POST', uri);
+        requestMultipart.headers.addAll(await _headers());
         requestMultipart.fields.addAll(
           request.toJson().map((k, v) => MapEntry(k, v?.toString() ?? '')),
         );
@@ -127,7 +148,7 @@ class AlmacenService {
         response = await http
             .post(
               Uri.parse('$_baseUrl/api/flutter/productos/registrar'),
-              headers: {'Content-Type': 'application/json'},
+              headers: await _headers(jsonContent: true),
               body: jsonEncode(request.toJson()),
             )
             .timeout(const Duration(seconds: 10));
@@ -168,7 +189,10 @@ class AlmacenService {
   Future<AlmacenResponse<Producto>> obtenerProductoporId(String id) async {
     try {
       final response = await http
-          .get(Uri.parse('$_baseUrl/api/flutter/productos/obtener/$id'))
+          .get(
+            Uri.parse('$_baseUrl/api/flutter/productos/obtener/$id'),
+            headers: await _headers(),
+          )
           .timeout(const Duration(seconds: 10));
 
       final data = jsonDecode(response.body);
@@ -200,7 +224,7 @@ class AlmacenService {
       final response = await http
           .put(
             Uri.parse('$_baseUrl/api/flutter/productos/actualizar/$id'),
-            headers: {'Content-Type': 'application/json'},
+            headers: await _headers(jsonContent: true),
             body: jsonEncode(request.toJson()),
           )
           .timeout(const Duration(seconds: 10));
@@ -247,6 +271,7 @@ class AlmacenService {
       if (imageBytes != null && filename != null) {
         final uri = Uri.parse('$_baseUrl/api/flutter/productos/actualizar/$id');
         final requestMultipart = http.MultipartRequest('PUT', uri);
+        requestMultipart.headers.addAll(await _headers());
         requestMultipart.fields.addAll(
           request.toJson().map((k, v) => MapEntry(k, v?.toString() ?? '')),
         );
@@ -261,7 +286,7 @@ class AlmacenService {
         response = await http
             .put(
               Uri.parse('$_baseUrl/api/flutter/productos/actualizar/$id'),
-              headers: {'Content-Type': 'application/json'},
+              headers: await _headers(jsonContent: true),
               body: jsonEncode(request.toJson()),
             )
             .timeout(const Duration(seconds: 10));
@@ -324,7 +349,10 @@ class AlmacenService {
   Future<AlmacenResponse<void>> eliminarProducto(String id) async {
     try {
       final response = await http
-          .delete(Uri.parse('$_baseUrl/api/flutter/productos/eliminar/$id'))
+          .delete(
+            Uri.parse('$_baseUrl/api/flutter/productos/eliminar/$id'),
+            headers: await _headers(),
+          )
           .timeout(const Duration(seconds: 10));
 
       final data = jsonDecode(response.body);
@@ -353,7 +381,9 @@ class AlmacenService {
       final uri = Uri.parse(
         '$_baseUrl/api/flutter/productos/listar',
       ).replace(queryParameters: {'categoria_id': categoriaId});
-      final response = await http.get(uri).timeout(const Duration(seconds: 10));
+      final response = await http
+          .get(uri, headers: await _headers())
+          .timeout(const Duration(seconds: 10));
 
       final data = jsonDecode(response.body);
 

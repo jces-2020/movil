@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import '../models/almacen_model.dart';
 import '../models/producto_action_model.dart';
@@ -8,6 +9,20 @@ import '../models/producto_action_model.dart';
 /// Servicio centralizado para acciones de producto (editar, eliminar)
 class ProductoActionService {
   static const String _baseUrl = 'https://api.vidriobras.com';
+
+  Future<Map<String, String>> _headers({bool jsonContent = false}) async {
+    final headers = <String, String>{};
+    if (jsonContent) {
+      headers['Content-Type'] = 'application/json';
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('token');
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
+    return headers;
+  }
 
   /// Confirma y elimina un producto
   Future<bool> confirmarYEliminarProducto(
@@ -62,6 +77,7 @@ class ProductoActionService {
             Uri.parse(
               '$_baseUrl/api/flutter/productos/eliminar/${request.productoId}',
             ),
+            headers: await _headers(),
           )
           .timeout(const Duration(seconds: 10));
 
@@ -102,7 +118,7 @@ class ProductoActionService {
             Uri.parse(
               '$_baseUrl/api/flutter/productos/actualizar/${request.productoId}',
             ),
-            headers: {'Content-Type': 'application/json'},
+            headers: await _headers(jsonContent: true),
             body: jsonEncode(request.toJson()),
           )
           .timeout(const Duration(seconds: 10));
