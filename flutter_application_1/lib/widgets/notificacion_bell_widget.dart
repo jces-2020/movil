@@ -1,78 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'dart:convert';
 
-/// 🔔 Modelo de Notificación desde la tabla notificacion
-class Notificacion {
-  final String idNotificacion;
-  final String? nombre;
-  final String? descripcion;
-  final String? tipo;
-  final String? estadoNotificacionId;
-  final String? idCliente;
+import '../models/notificacion_model.dart';
+import '../services/notificacion_service.dart';
+import 'tarjeta_notificacion.dart';
 
-  Notificacion({
-    required this.idNotificacion,
-    this.nombre,
-    this.descripcion,
-    this.tipo,
-    this.estadoNotificacionId,
-    this.idCliente,
-  });
-
-  factory Notificacion.fromJson(Map<String, dynamic> json) {
-    return Notificacion(
-      idNotificacion: json['id_notificacion']?.toString() ?? '',
-      nombre: json['nombre']?.toString(),
-      descripcion: json['descripcion']?.toString(),
-      tipo: json['tipo']?.toString(),
-      estadoNotificacionId: json['estado_notificacion_id']?.toString(),
-      idCliente: json['id_cliente']?.toString(),
-    );
-  }
-}
-
-/// 📡 Servicio para obtener notificaciones del backend
-class NotificacionService {
-  static const String _baseUrl =
-      'https://api.vidriobras.com/api/notificaciones';
-
-  /// ✅ Obtener todas las notificaciones (opcional filtrar por cliente)
-  static Future<List<Notificacion>> obtenerNotificaciones({
-    String? idCliente,
-    int limit = 50,
-    int offset = 0,
-  }) async {
-    try {
-      final params = <String, String>{
-        'limit': limit.toString(),
-        'offset': offset.toString(),
-        if (idCliente != null) 'id_cliente': idCliente,
-      };
-
-      final uri = Uri.parse(_baseUrl).replace(queryParameters: params);
-      final response = await http.get(uri).timeout(const Duration(seconds: 10));
-
-      if (response.statusCode == 200) {
-        final body = jsonDecode(response.body) as Map<String, dynamic>;
-        final lista = body['data'] as List<dynamic>? ?? [];
-        return lista
-            .map((e) => Notificacion.fromJson(e as Map<String, dynamic>))
-            .toList();
-      }
-
-      print(
-        '[NotificacionService] Error ${response.statusCode}: ${response.body}',
-      );
-      return [];
-    } catch (e) {
-      print('[NotificacionService] Error obteniendo notificaciones: $e');
-      return [];
-    }
-  }
-}
-
-/// 🔔 Widget que muestra una Campana con Notificaciones
+/// 🔔 Widget que muestra una Campana con Notificaciones (servicios/entregas
+/// reales, tabla `notificacion`). Reutiliza el mismo modelo/servicio que la
+/// pantalla de Servicios para que el texto y el diseño sean consistentes.
 class NotificacionBell extends StatefulWidget {
   final String? clienteId; // Si tienes cliente_id para filtrar
   final Color bellColor;
@@ -92,8 +26,10 @@ class NotificacionBell extends StatefulWidget {
 }
 
 class _NotificacionBellState extends State<NotificacionBell> {
+  final NotificacionService _service = NotificacionService();
+
   int _notificacionesCount = 0;
-  List<Notificacion> _notificaciones = [];
+  List<NotificacionModel> _notificaciones = [];
   bool _isLoading = false;
 
   @override
@@ -107,7 +43,7 @@ class _NotificacionBellState extends State<NotificacionBell> {
     setState(() => _isLoading = true);
 
     try {
-      final notificaciones = await NotificacionService.obtenerNotificaciones(
+      final notificaciones = await _service.obtenerNotificaciones(
         idCliente: widget.clienteId,
       );
 
@@ -119,7 +55,6 @@ class _NotificacionBellState extends State<NotificacionBell> {
         });
       }
     } catch (e) {
-      print('Error cargando notificaciones: $e');
       if (mounted) {
         setState(() => _isLoading = false);
       }
@@ -136,95 +71,119 @@ class _NotificacionBellState extends State<NotificacionBell> {
   void _mostrarNotificaciones(BuildContext context) {
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        title: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Text('Notificaciones'),
-            IconButton(
-              icon: const Icon(Icons.refresh),
-              onPressed: _refrescar,
-              tooltip: 'Refrescar',
-            ),
-          ],
-        ),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: _notificaciones.isEmpty
-              ? const Center(child: Text('Sin notificaciones'))
-              : ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: _notificaciones.length,
-                  itemBuilder: (context, index) {
-                    final notif = _notificaciones[index];
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.grey[100],
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border(
-                          left: BorderSide(
-                            color: _getColorByTipo(notif.tipo),
-                            width: 3,
-                          ),
+      builder: (_) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 40),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Notificaciones',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.refresh),
+                    onPressed: _refrescar,
+                    tooltip: 'Refrescar',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Flexible(
+                child: SizedBox(
+                  width: double.maxFinite,
+                  child: _notificaciones.isEmpty
+                      ? const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 30),
+                          child: Center(child: Text('Sin notificaciones')),
+                        )
+                      : ListView.builder(
+                          shrinkWrap: true,
+                          itemCount: _notificaciones.length,
+                          itemBuilder: (context, index) {
+                            final notif = _notificaciones[index];
+                            return TarjetaNotificacion(
+                              color: _getColorByTipo(notif.tipoNormalizado),
+                              padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    notif.nombre ?? 'Cliente sin nombre',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    notif.descripcionLegible,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey[700],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: _getColorByTipo(
+                                            notif.tipoNormalizado,
+                                          ),
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: Text(
+                                          notif.tipoNormalizado.toUpperCase(),
+                                          style: const TextStyle(
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        'Estado: ${notif.estadoLegible}',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.grey[700],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
                         ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (notif.nombre != null)
-                            Text(
-                              notif.nombre!,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
-                              ),
-                            ),
-                          if (notif.descripcion != null) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              notif.descripcion!,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Colors.grey[700],
-                              ),
-                            ),
-                          ],
-                          if (notif.tipo != null) ...[
-                            const SizedBox(height: 6),
-                            Chip(
-                              label: Text(notif.tipo!),
-                              labelStyle: const TextStyle(fontSize: 10),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                          ],
-                        ],
-                      ),
-                    );
-                  },
                 ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cerrar'),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 
   /// 🎨 Color según tipo
-  Color _getColorByTipo(String? tipo) {
+  Color _getColorByTipo(String tipo) {
     switch (tipo) {
-      case 'instalacion':
-        return Colors.blue;
+      case 'entrega':
+        return const Color(0xFFCC0000);
       case 'servicio':
-        return Colors.green;
-      case 'urgente':
-        return Colors.red;
+        return const Color(0xFFFFA500);
       default:
         return Colors.grey;
     }

@@ -579,24 +579,18 @@ class _ProductosPageState extends State<ProductosPage> {
           eventName: event.eventName,
         );
 
-        // Solo reaccionar a eventos de productos / stock
-        final nombreEvento = event.eventName.toLowerCase();
-        final nombreCanal = event.channelName.toLowerCase();
-        final tipoEvento = evento.tipo.toLowerCase();
-        final mensajeEvento = evento.mensaje.toLowerCase();
-        final esProducto =
-            nombreCanal.contains('producto') ||
-            nombreEvento.contains('producto') ||
-            nombreEvento.contains('stock') ||
-            tipoEvento.contains('producto') ||
-            tipoEvento.contains('stock') ||
-            mensajeEvento.contains('producto') ||
-            mensajeEvento.contains('stock') ||
-            evento.nombre != null ||
-            evento.codigo != null ||
-            tipoEvento == 'crear' ||
-            tipoEvento == 'editar' ||
-            tipoEvento == 'eliminar';
+        // Solo reaccionar a eventos reconocidos de productos / stock.
+        // Nota: no basta con mirar el nombre del canal ("productos-channel"),
+        // porque eso también coincide con eventos internos de Pusher (p.ej.
+        // la confirmación de suscripción) que llegan vacíos y mostraban un
+        // dialogo "NOTIFICACIÓN" / "Nueva notificación" apenas se abría la app.
+        const tiposValidos = {
+          'producto_creado',
+          'producto_actualizado',
+          'producto_eliminado',
+          'stock_bajo',
+        };
+        final esProducto = tiposValidos.contains(evento.tipo);
         if (!esProducto) return;
 
         setState(() => _ultimoEvento = evento);

@@ -345,6 +345,28 @@ class AlmacenService {
     return false;
   }
 
+  /// Obtiene las especificaciones técnicas (detalle_producto) de un producto.
+  Future<Map<String, dynamic>?> obtenerDetalleProducto(String id) async {
+    try {
+      final response = await http
+          .get(
+            Uri.parse('$_baseUrl/api/flutter/productos/$id/detalle'),
+            headers: await _headers(),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      final data = jsonDecode(response.body);
+      if (response.statusCode == 200 &&
+          data['success'] == true &&
+          data['data'] != null) {
+        return Map<String, dynamic>.from(data['data']);
+      }
+      return null;
+    } catch (e) {
+      return null;
+    }
+  }
+
   /// Eliminar un producto
   Future<AlmacenResponse<void>> eliminarProducto(String id) async {
     try {

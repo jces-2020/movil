@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:onesignal_flutter/onesignal_flutter.dart';
 import 'package:dio/dio.dart';
 
+import '../config/app_router.dart';
+
 class OneSignalService {
   static const String oneSignalAppId = '7b9b3e64-e5f0-4bde-a32d-0582185b0b33';
   static const String backendUrl = String.fromEnvironment(
@@ -30,12 +32,29 @@ class OneSignalService {
         // Supabase realtime ya maneja los updates, esto es solo para notificaciones visuales
       });
 
+      // Al tocar la notificación (app en background o cerrada): navegar a la
+      // pantalla correspondiente según el tipo que mandó el backend.
+      OneSignal.Notifications.addClickListener((event) {
+        final data = event.notification.additionalData;
+        debugPrint('[OneSignal] Notificación tocada, data=$data');
+        _manejarClickNotificacion(data);
+      });
+
       // El Player ID puede tardar algunos segundos en estar disponible.
       await _registerPlayerIdConReintentos();
 
       debugPrint('[OneSignalService] OneSignal inicializado exitosamente');
     } catch (e) {
       debugPrint('[OneSignalService] Error inicializando OneSignal: $e');
+    }
+  }
+
+  /// Decide a dónde navegar según el tipo de notificación tocada.
+  /// 'operacion' (nuevo servicio o entrega) -> pantalla de Operaciones.
+  void _manejarClickNotificacion(Map<String, dynamic>? data) {
+    final tipo = data?['tipo']?.toString();
+    if (tipo == 'operacion') {
+      appRouter.go('/servicios');
     }
   }
 

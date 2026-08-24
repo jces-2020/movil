@@ -4,7 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_application_1/models/notificacion_model.dart';
 import 'package:flutter_application_1/services/notificacion_service.dart';
 import 'package:flutter_application_1/services/pusher_config.dart';
-import 'menu_operaciones_screen.dart';
+import 'package:flutter_application_1/services/ubicacion_service.dart';
+import 'package:flutter_application_1/widgets/tarjeta_notificacion.dart';
+import 'calendario_operaciones_screen.dart';
+import 'realizar_entrega_screen.dart';
+import 'realizar_servicio_screen.dart';
 
 class ServiciosScreen extends StatefulWidget {
   const ServiciosScreen({super.key});
@@ -23,74 +27,15 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
   // ── Pusher & notificaciones ──────────────────────────────
   final PusherConfig _pusherConfig = PusherConfig();
   final NotificacionService _notifService = NotificacionService();
+  final UbicacionService _ubicacionService = UbicacionService();
 
   List<NotificacionModel> _notificaciones = [];
-  int _sinLeer = 0;
-
-  // ── Datos originales ─────────────────────────────────────
-  List<String> clientes = [
-    "Carlos",
-    "María",
-    "José",
-    "Andrea",
-    "Luis",
-    "Sofía",
-  ];
-  String? clienteSeleccionado;
   String textoBusqueda = "";
 
-  final Map<String, List<Map<String, String>>> tareasCliente = {
-    "Carlos": [
-      {
-        "titulo": "Instalación de Ventanas",
-        "detalle": "Ventana de vidrio · 4 unidades",
-        "hora": "8:30 AM",
-        "estado": "ENTREGA",
-        "urgencia": "Urgente", // 1 = Urgente
-        "cliente": "Carlos",
-      },
-      {
-        "titulo": "Reparación de Espejo",
-        "detalle": "Espejo de baño · 2 unidades",
-        "hora": "10:00 AM",
-        "estado": "RETAZO",
-        "urgencia": "Moderado", // 2 = Moderado
-        "cliente": "Carlos",
-      },
-    ],
-    "María": [
-      {
-        "titulo": "Corte de Vidrio Templado",
-        "detalle": "Vidrio templado · 3 piezas",
-        "hora": "9:00 AM",
-        "estado": "CORTES",
-        "urgencia": "Muy Urgente", // 0 = Muy Urgente
-        "cliente": "María",
-      },
-    ],
-    "José": [
-      {
-        "titulo": "Remetreo de Puertas",
-        "detalle": "Puertas de vidrio · 5 unidades",
-        "hora": "11:30 AM",
-        "estado": "REMETREO",
-        "urgencia": "No Urgente", // 3 = No Urgente
-        "cliente": "José",
-      },
-    ],
-    "Andrea": [
-      {
-        "titulo": "Instalación de Vitrina",
-        "detalle": "Vitrina de cristal · sistema completo",
-        "hora": "2:00 PM",
-        "estado": "INSTALACIÓN",
-        "urgencia": "Moderado",
-        "cliente": "Andrea",
-      },
-    ],
-    "Luis": [],
-    "Sofía": [],
-  };
+  // ── Filtros ──────────────────────────────────────────────
+  /// null = todas, 'entrega' o 'servicio'
+  String? _filtroTipo;
+  DateTime? _fechaFiltro;
 
   // ─────────────────────────────────────────────────────────
   @override
@@ -131,7 +76,6 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
 
         final evento = NotificacionPusherEvento.fromJson(data);
         _cargarNotificaciones();
-        setState(() => _sinLeer++);
         _mostrarBanner(evento);
       },
     );
@@ -232,88 +176,6 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
     );
   }
 
-  // ── Panel inferior con lista de notificaciones ────────────
-
-  void _abrirPanelNotificaciones() {
-    setState(() => _sinLeer = 0);
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => DraggableScrollableSheet(
-        initialChildSize: 0.6,
-        maxChildSize: 0.92,
-        minChildSize: 0.4,
-        builder: (_, ctrl) => Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          child: Column(
-            children: [
-              // Handle
-              Container(
-                margin: const EdgeInsets.only(top: 10, bottom: 4),
-                width: 40,
-                height: 4,
-
-                decoration: BoxDecoration(
-                  color: Colors.black12,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              // Cabecera del panel
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 10,
-                ),
-
-                child: Row(
-                  children: [
-                    const Icon(Icons.notifications, color: rojo),
-                    const SizedBox(width: 8),
-                    const Text(
-                      'Notificaciones de Servicios',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
-                    ),
-
-                    const Spacer(),
-                    IconButton(
-                      icon: const Icon(Icons.refresh, color: rojo),
-                      onPressed: _cargarNotificaciones,
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(height: 1),
-              // Lista
-              Expanded(
-                child: _notificaciones.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'No hay notificaciones',
-                          style: TextStyle(color: Colors.black45),
-                        ),
-                      )
-                    : ListView.separated(
-                        controller: ctrl,
-                        itemCount: _notificaciones.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
-                        itemBuilder: (_, i) =>
-                            _TarjetaNotif(notif: _notificaciones[i]),
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   // ── BUILD PRINCIPAL ──────────────────────────────────────
 
   @override
@@ -329,77 +191,26 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
             child: Image.asset("assets/images/celeste.png", fit: BoxFit.cover),
           ),
 
-          // Logo + botones superiores
-          SafeArea(
-            child: Stack(
-              children: [
-                // Logo centrado
-                Positioned(
-                  top: 10,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: Image.asset("assets/images/rojo.png", height: 160),
-                  ),
-                ),
-
-                // Botón menú (izquierda)
-                Positioned(
-                  top: 18,
-                  left: 10,
-                  child: IconButton(
-                    icon: const Icon(Icons.menu),
-                    color: rojo,
-                    iconSize: 30,
-                    onPressed: () => showDialog(
-                      context: context,
-                      barrierColor: Colors.black54,
-                      builder: (_) => const MenuOperacionesScreen(),
-                    ),
-                  ),
-                ),
-
-                // 🔔 Botón notificaciones con badge (derecha)
-                Positioned(
-                  top: 18,
-                  right: 10,
-
-                  child: Stack(
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.notifications_outlined),
-                        color: rojo,
-                        iconSize: 30,
-                        onPressed: _abrirPanelNotificaciones,
-                      ),
-                      if (_sinLeer > 0)
-                        Positioned(
-                          right: 8,
-                          top: 8,
-                          child: Container(
-                            width: 16,
-                            height: 16,
-
-                            decoration: const BoxDecoration(
-                              color: Colors.red,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Center(
-                              child: Text(
-                                '$_sinLeer',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
+          // Difuminado en el borde inferior de la imagen: sin esto se ve un
+          // corte duro entre la foto y el fondo gris de la lista.
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 190,
+            height: 90,
+            child: IgnorePointer(
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      grisFondo.withValues(alpha: 0),
+                      grisFondo,
                     ],
                   ),
                 ),
-              ],
+              ),
             ),
           ),
 
@@ -407,69 +218,6 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
           ListView(
             padding: const EdgeInsets.fromLTRB(20, 200, 20, 20),
             children: [
-              // Banner última notificación recibida
-              if (_notificaciones.isNotEmpty)
-                GestureDetector(
-                  onTap: _abrirPanelNotificaciones,
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 16),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-
-                    decoration: BoxDecoration(
-                      color: verdeNuevo.withOpacity(0.1),
-                      border: Border.all(color: verdeNuevo.withOpacity(0.35)),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.notifications_active,
-                          color: verdeNuevo,
-                          size: 20,
-                        ),
-
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _notificaciones.first.nombre ??
-                                    'Nuevo servicio',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
-                                  color: verdeNuevo,
-                                ),
-
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              if (_notificaciones.first.descripcion != null)
-                                Text(
-                                  _notificaciones.first.descripcion!,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: Colors.black54,
-                                  ),
-
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                            ],
-                          ),
-                        ),
-                        const Icon(
-                          Icons.chevron_right,
-                          color: Colors.black38,
-                          size: 18,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
               // Buscador
               TextField(
                 onChanged: (v) => setState(() => textoBusqueda = v),
@@ -485,252 +233,471 @@ class _ServiciosScreenState extends State<ServiciosScreen> {
                 ),
               ),
 
-              const SizedBox(height: 25),
+              const SizedBox(height: 14),
 
-              // Tareas organizadas por urgencia
-              ..._obtenerTareasPorUrgencia(),
+              // Selector Todas / Entregas / Servicios
+              Row(
+                children: [
+                  _chipFiltroTipo(label: 'Todas', valor: null),
+                  const SizedBox(width: 8),
+                  _chipFiltroTipo(label: 'Entregas', valor: 'entrega'),
+                  const SizedBox(width: 8),
+                  _chipFiltroTipo(label: 'Servicios', valor: 'servicio'),
+                ],
+              ),
+
+              if (_fechaFiltro != null) ...[
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Chip(
+                    avatar: const Icon(Icons.event, size: 16, color: rojo),
+                    label: Text(
+                      '${_fechaFiltro!.day.toString().padLeft(2, '0')}/'
+                      '${_fechaFiltro!.month.toString().padLeft(2, '0')}/'
+                      '${_fechaFiltro!.year}',
+                    ),
+                    onDeleted: () => setState(() => _fechaFiltro = null),
+                  ),
+                ),
+              ],
+
+              const SizedBox(height: 20),
+
+              // Notificaciones reales (servicios/entregas) agrupadas por tipo
+              ..._obtenerTareasPorTipo(),
             ],
+          ),
+
+          // Logo + botones superiores. Va DESPUÉS del ListView en el Stack
+          // (no solo visualmente encima, sino con prioridad de hit-test):
+          // un ListView, aunque no pinte nada en su padding superior, sigue
+          // siendo opaco a los toques en toda su área (lo necesita para
+          // detectar el scroll), así que si quedara pintado después se
+          // comía los taps del ícono de calendario sin que pasara nada.
+          SafeArea(
+            child: Stack(
+              children: [
+                // Logo centrado (decorativo: no debe robar taps al
+                // ListView que queda debajo en esta zona)
+                Positioned(
+                  top: 10,
+                  left: 0,
+                  right: 0,
+                  child: IgnorePointer(
+                    child: Center(
+                      child: Image.asset(
+                        "assets/images/rojo.png",
+                        height: 160,
+                      ),
+                    ),
+                  ),
+                ),
+
+                // 📅 Filtrar por fecha (derecha)
+                Positioned(
+                  top: 18,
+                  right: 10,
+                  child: IconButton(
+                    icon: Icon(
+                      _fechaFiltro == null
+                          ? Icons.calendar_today_outlined
+                          : Icons.event_available,
+                    ),
+                    color: rojo,
+                    iconSize: 28,
+                    tooltip: _fechaFiltro == null
+                        ? 'Filtrar por fecha'
+                        : 'Quitar filtro de fecha',
+                    onPressed: _elegirFechaFiltro,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
-  // ── Obtener tareas ordenadas por urgencia ────────────────
+  // ── Tarjetas a partir de las notificaciones reales ───────
 
-  List<Widget> _obtenerTareasPorUrgencia() {
-    // Recolectar todas las tareas de todos los clientes
-    List<Map<String, String>> todasLasTareas = [];
-    tareasCliente.forEach((cliente, tareas) {
-      todasLasTareas.addAll(tareas);
-    });
+  String _fechaCompleta(DateTime? fecha) {
+    if (fecha == null) return 'Sin fecha';
+    final dia = fecha.day.toString().padLeft(2, '0');
+    final mes = fecha.month.toString().padLeft(2, '0');
+    final hora = fecha.hour % 12 == 0 ? 12 : fecha.hour % 12;
+    final minuto = fecha.minute.toString().padLeft(2, '0');
+    final ampm = fecha.hour < 12 ? 'AM' : 'PM';
+    return '$dia/$mes/${fecha.year} · $hora:$minuto $ampm';
+  }
 
-    // Filtrar por búsqueda
-    final tareasFiltradas = todasLasTareas
-        .where(
-          (t) =>
-              (t['cliente'] as String).toLowerCase().contains(
-                textoBusqueda.toLowerCase(),
-              ) ||
-              (t['titulo'] as String).toLowerCase().contains(
-                textoBusqueda.toLowerCase(),
-              ),
-        )
-        .toList();
+  Future<void> _elegirFechaFiltro() async {
+    if (_fechaFiltro != null) {
+      setState(() => _fechaFiltro = null);
+      return;
+    }
+    final seleccionada = await showDialog<DateTime>(
+      context: context,
+      builder: (_) => CalendarioOperacionesScreen(
+        notificaciones: _notificaciones,
+      ),
+    );
+    if (seleccionada != null) {
+      setState(() => _fechaFiltro = seleccionada);
+    }
+  }
 
-    // Ordenar por urgencia (Muy Urgente -> Urgente -> Moderado -> No Urgente)
-    final urgenciaOrder = {
-      'Muy Urgente': 0,
-      'Urgente': 1,
-      'Moderado': 2,
-      'No Urgente': 3,
-    };
-    tareasFiltradas.sort((a, b) {
-      int orderA = urgenciaOrder[a['urgencia'] as String] ?? 999;
-      int orderB = urgenciaOrder[b['urgencia'] as String] ?? 999;
-      return orderA.compareTo(orderB);
-    });
+  void _realizar(NotificacionModel n) {
+    if (n.tipoNormalizado == 'entrega') {
+      final carritoId = n.carritoId;
+      if (carritoId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Esta entrega no tiene carrito asociado')),
+        );
+        return;
+      }
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => RealizarEntregaScreen(
+            carritoId: carritoId,
+            nombreCliente: n.nombre,
+          ),
+        ),
+      );
+      return;
+    }
 
-    if (tareasFiltradas.isEmpty) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => RealizarServicioScreen(
+          notificacionId: n.idNotificacion,
+          nombreCliente: n.nombre,
+        ),
+      ),
+    );
+  }
+
+  Widget _chipFiltroTipo({required String label, required String? valor}) {
+    final activo = _filtroTipo == valor;
+    final color = valor == null
+        ? rojo
+        : _getColorPorTipo(valor);
+    return GestureDetector(
+      onTap: () => setState(() => _filtroTipo = valor),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: activo ? color : Colors.white,
+          border: Border.all(color: activo ? color : Colors.grey.shade300),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: activo ? Colors.white : Colors.black87,
+            fontWeight: activo ? FontWeight.bold : FontWeight.normal,
+            fontSize: 13,
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _obtenerTareasPorTipo() {
+    final filtradas = _notificaciones.where((n) {
+      if (_filtroTipo != null && n.tipoNormalizado != _filtroTipo) {
+        return false;
+      }
+      if (_fechaFiltro != null) {
+        final f = n.fecha;
+        if (f == null ||
+            f.year != _fechaFiltro!.year ||
+            f.month != _fechaFiltro!.month ||
+            f.day != _fechaFiltro!.day) {
+          return false;
+        }
+      }
+      final q = textoBusqueda.toLowerCase();
+      if (q.isEmpty) return true;
+      return (n.nombre ?? '').toLowerCase().contains(q) ||
+          (n.descripcion ?? '').toLowerCase().contains(q);
+    }).toList();
+
+    if (filtradas.isEmpty) {
       return [
         const Center(
           child: Padding(
             padding: EdgeInsets.only(top: 50),
-            child: Text("No hay tareas disponibles"),
+            child: Text("No hay operaciones pendientes"),
           ),
         ),
       ];
     }
 
-    // Agrupar por urgencia
-    Map<String, List<Map<String, String>>> tareasPorUrgencia = {};
-    for (var tarea in tareasFiltradas) {
-      final urgencia = tarea['urgencia'] as String;
-      if (!tareasPorUrgencia.containsKey(urgencia)) {
-        tareasPorUrgencia[urgencia] = [];
-      }
-      tareasPorUrgencia[urgencia]!.add(tarea);
+    // Agrupar por tipo real (entrega / servicio)
+    final porTipo = <String, List<NotificacionModel>>{};
+    for (final n in filtradas) {
+      porTipo.putIfAbsent(n.tipoNormalizado, () => []).add(n);
+    }
+    for (final lista in porTipo.values) {
+      lista.sort((a, b) {
+        if (a.fecha == null || b.fecha == null) return 0;
+        return b.fecha!.compareTo(a.fecha!); // más reciente primero
+      });
     }
 
-    // Construir widgets organizados por urgencia
-    List<Widget> widgets = [];
-    final ordenFragmentacion = [
-      'Muy Urgente',
-      'Urgente',
-      'Moderado',
-      'No Urgente',
-    ];
+    final orden = ['entrega', 'servicio', 'desconocido'];
+    final etiquetas = {
+      'entrega': 'ENTREGAS',
+      'servicio': 'SERVICIOS',
+      'desconocido': 'OTRAS',
+    };
 
-    for (var urgencia in ordenFragmentacion) {
-      if (tareasPorUrgencia.containsKey(urgencia)) {
-        // Encabezado de sección
-        widgets.add(
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Row(
-              children: [
-                Container(
-                  width: 4,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    color: _getColorPorUrgencia(urgencia),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
+    final widgets = <Widget>[];
+    for (final tipo in orden) {
+      final lista = porTipo[tipo];
+      if (lista == null || lista.isEmpty) continue;
+
+      final color = _getColorPorTipo(tipo);
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Row(
+            children: [
+              Container(
+                width: 4,
+                height: 24,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(2),
                 ),
-                const SizedBox(width: 10),
-                Text(
-                  urgencia.toUpperCase(),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                etiquetas[tipo]!,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  '${lista.length}',
                   style: TextStyle(
-                    fontSize: 14,
+                    fontSize: 12,
                     fontWeight: FontWeight.bold,
-                    color: _getColorPorUrgencia(urgencia),
-                    letterSpacing: 0.5,
+                    color: color,
                   ),
                 ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _getColorPorUrgencia(urgencia).withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    '${tareasPorUrgencia[urgencia]!.length}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: _getColorPorUrgencia(urgencia),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        );
+        ),
+      );
 
-        // Tarjetas de tareas
-        for (var tarea in tareasPorUrgencia[urgencia]!) {
-          widgets.add(_cardServicio(tarea));
-        }
-      }
+      // Grilla de 2 columnas: cada tarjeta con ancho fijo para que quepan
+      // dos por fila (las alturas pueden variar libremente entre ellas).
+      final anchoTarjeta = _anchoTarjeta();
+      widgets.add(
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            for (final n in lista)
+              SizedBox(
+                width: anchoTarjeta,
+                child: TarjetaNotificacion(
+                  color: color,
+                  margin: EdgeInsets.zero,
+                  child: _contenidoTarjeta(n),
+                ),
+              ),
+          ],
+        ),
+      );
+      widgets.add(const SizedBox(height: 16));
     }
 
     return widgets;
   }
 
-  Color _getColorPorUrgencia(String urgencia) {
-    switch (urgencia) {
-      case 'Muy Urgente':
+  /// Ancho de cada tarjeta para que entren 2 por fila, considerando el
+  /// padding horizontal de la lista (20 a cada lado) y el espacio entre
+  /// columnas del Wrap (12).
+  double _anchoTarjeta() {
+    final anchoPantalla = MediaQuery.of(context).size.width;
+    return (anchoPantalla - 40 - 12) / 2;
+  }
+
+  Color _getColorPorTipo(String tipo) {
+    switch (tipo) {
+      case 'entrega':
         return const Color(0xFFCC0000); // Rojo intenso
-      case 'Urgente':
-        return const Color(0xFFFF6B6B); // Rojo coral
-      case 'Moderado':
+      case 'servicio':
         return const Color(0xFFFFA500); // Naranja
-      case 'No Urgente':
-        return const Color(0xFF90CAF9); // Azul claro
       default:
         return Colors.grey;
     }
   }
 
-  // ── Tarjeta de servicio (original) ───────────────────────
+  // ── Contenido de la tarjeta de notificación (servicio/entrega real) ──
+  // Nota: no envuelve en TarjetaNotificacion — el Wrap de 2 columnas en
+  // _obtenerTareasPorTipo() se encarga de eso, para controlar el ancho.
 
-  Widget _cardServicio(Map<String, String> t) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 20),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        color: Colors.white,
-        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 6)],
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(14),
-            decoration: const BoxDecoration(
-              color: rojo,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+  Widget _contenidoTarjeta(NotificacionModel n) {
+    final color = _getColorPorTipo(n.tipoNormalizado);
+    final etiquetaTipo = n.tipoNormalizado == 'entrega'
+        ? 'ENTREGA'
+        : n.tipoNormalizado == 'servicio'
+        ? 'SERVICIO'
+        : 'OTRO';
+    final icono = n.tipoNormalizado == 'entrega'
+        ? Icons.local_shipping_outlined
+        : Icons.build_outlined;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icono, color: color, size: 18),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                n.nombre ?? 'Cliente sin nombre',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  t["titulo"]!,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Cliente: ${t["cliente"] ?? "N/A"}',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
-                ),
-              ],
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          n.descripcionLegible,
+          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text(
+            etiquetaTipo,
+            style: const TextStyle(color: Colors.white, fontSize: 10),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Estado: ${n.estadoLegible}',
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: Colors.black54,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          _fechaCompleta(n.fecha),
+          style: const TextStyle(fontSize: 11, color: Colors.black54),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(
+              Icons.location_on_outlined,
+              size: 15,
+              color: Colors.black45,
+            ),
+            const SizedBox(width: 4),
+            Expanded(child: _lugarEntrega(n)),
+          ],
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: rojo,
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+            ),
+            onPressed: () => _realizar(n),
+            child: const Text(
+              "REALIZAR",
+              style: TextStyle(color: Colors.white, fontSize: 12),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                Text(
-                  t["detalle"]!,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: rojo,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        t["estado"]!,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                    Text(t["hora"]!),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: 140,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: rojo,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                    ),
-                    onPressed: () => showDialog(
-                      context: context,
-                      barrierColor: Colors.black54,
-                      builder: (_) => const MenuOperacionesScreen(),
-                    ),
-                    child: const Text(
-                      "REALIZAR",
-                      style: TextStyle(color: Colors.white),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
+    );
+  }
+
+  /// Dirección de entrega/servicio real, resuelta a partir del carrito o
+  /// presupuesto asociado a la notificación (mismo dato que usa el mapa de
+  /// rutas del sitio web).
+  Widget _lugarEntrega(NotificacionModel n) {
+    Future<String?>? future;
+    final carritoId = n.carritoId;
+    final presupuestoId = n.presupuestoId;
+
+    if (carritoId != null) {
+      future = _ubicacionService.obtenerDireccionEntrega(carritoId);
+    } else if (presupuestoId != null) {
+      future = _ubicacionService.obtenerDireccionServicio(presupuestoId);
+    }
+
+    if (future == null) {
+      return const Text(
+        'Sin ubicación registrada',
+        style: TextStyle(fontSize: 11, color: Colors.black45),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      );
+    }
+
+    return FutureBuilder<String?>(
+      future: future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Text(
+            'Buscando dirección...',
+            style: TextStyle(fontSize: 11, color: Colors.black45),
+          );
+        }
+        final direccion = snapshot.data;
+        return Text(
+          (direccion == null || direccion.trim().isEmpty)
+              ? 'Sin ubicación registrada'
+              : direccion,
+          style: const TextStyle(fontSize: 11, color: Colors.black87),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        );
+      },
     );
   }
 }
@@ -770,54 +737,3 @@ class _InfoFila extends StatelessWidget {
   }
 }
 
-// ─────────────────────────────────────────────────────────────
-// Widget auxiliar: tarjeta dentro del panel de notificaciones
-// ─────────────────────────────────────────────────────────────
-class _TarjetaNotif extends StatelessWidget {
-  final NotificacionModel notif;
-  const _TarjetaNotif({required this.notif});
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-      leading: CircleAvatar(
-        backgroundColor: const Color(0xFF1B8A4C).withOpacity(0.12),
-        child: const Icon(
-          Icons.build_circle_outlined,
-          color: Color(0xFF1B8A4C),
-          size: 20,
-        ),
-      ),
-      title: Text(
-        notif.nombre ?? 'Sin nombre',
-        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-      ),
-      subtitle: notif.descripcion != null
-          ? Text(
-              notif.descripcion!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: Colors.black54),
-            )
-          : null,
-      trailing: notif.tipo != null
-          ? Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: const Color(0xFF9D2612).withOpacity(0.1),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                notif.tipo!.toUpperCase(),
-                style: const TextStyle(
-                  fontSize: 9,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF9D2612),
-                ),
-              ),
-            )
-          : null,
-    );
-  }
-}

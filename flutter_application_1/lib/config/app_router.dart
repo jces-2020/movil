@@ -4,9 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../screens/inicio_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/login_almacen_screen.dart';
-import '../screens/entrega_screen.dart';
 import '../screens/servicios_screen.dart';
-import '../screens/optimizacion_screen.dart';
 import '../screens/productos_screen.dart';
 import '../screens/portada_screen.dart';
 import '../widgets/scaffold_with_nav_bar.dart';
@@ -77,24 +75,6 @@ final GoRouter appRouter = GoRouter(
             GoRoute(
               path: '/servicios',
               builder: (context, state) => const ServiciosScreen(),
-            ),
-          ],
-        ),
-        // Rama 1: Optimización
-        StatefulShellBranch(
-          routes: [
-            GoRoute(
-              path: '/optimizacion',
-              builder: (context, state) => const OptimizacionScreen(),
-            ),
-          ],
-        ),
-        // Rama 2: Entrega (Placeholder)
-        StatefulShellBranch(
-          routes: [
-            GoRoute(
-              path: '/entrega',
-              builder: (context, state) => const EntregaScreen(),
             ),
           ],
         ),

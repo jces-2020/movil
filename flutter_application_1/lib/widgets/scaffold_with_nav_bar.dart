@@ -49,14 +49,6 @@ class ScaffoldWithNavBar extends StatelessWidget {
         onTap: (index) => _onTap(context, index),
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.build), label: 'Servicios'),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.settings),
-            label: 'Optimizar',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.local_shipping),
-            label: 'Entrega',
-          ),
           BottomNavigationBarItem(icon: Icon(Icons.logout), label: 'Salir'),
         ],
       ),
@@ -64,8 +56,8 @@ class ScaffoldWithNavBar extends StatelessWidget {
   }
 
   void _onTap(BuildContext context, int index) {
-    // Si presionan "Salir" (índice 3), volvemos al inicio y no cambiamos de tab
-    if (index == 3) {
+    // Si presionan "Salir" (índice 1), volvemos al inicio y no cambiamos de tab
+    if (index == 1) {
       context.go('/');
     } else {
       // Para los otros índices, cambiamos a la rama correspondiente

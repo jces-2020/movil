@@ -1,6 +1,5 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -8,6 +7,57 @@ import 'package:flutter_application_1/services/almacen_service.dart';
 import 'package:flutter_application_1/services/categoria_service.dart';
 import 'package:flutter_application_1/models/almacen_model.dart';
 import 'package:flutter_application_1/models/categoria_model.dart';
+
+// ── Límites y formatos de entrada por campo ─────────────────────────────────
+// Se aplican mientras el usuario escribe (evitan tipear caracteres inválidos,
+// p.ej. guiones en campos numéricos) y se re-verifican antes de guardar.
+const int _kCodigoMaxLen = 50;
+const int _kDescripcionMaxLen = 500;
+const int _kSerieMaxLen = 50;
+// Ancho/alto de plancha (vidrio) y largo de barra (aluminio): máximo 5 metros.
+const double _kMedidaLargaMaxCm = 500;
+// El resto de campos técnicos (y grosor) se guardan en columnas numeric(6,2):
+// el máximo absoluto que aceptan es 9999.99. Validar esto antes de guardar
+// evita el error crudo de la base de datos ("numeric field overflow").
+const double _kMedidaCortaMax = 9999.99;
+
+// Número válido: admite 0, pero rechaza ceros redundantes a la izquierda
+// (ej. "000000", "007"). Sí admite decimales (ej. "0.5").
+final RegExp _kFormatoNumero = RegExp(r'^(0|[1-9]\d*)(\.\d+)?$');
+
+final List<TextInputFormatter> _fCodigo = [
+  FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9._-]')),
+  LengthLimitingTextInputFormatter(_kCodigoMaxLen),
+];
+final List<TextInputFormatter> _fCantidad = [
+  FilteringTextInputFormatter.digitsOnly,
+  LengthLimitingTextInputFormatter(9),
+];
+final List<TextInputFormatter> _fPrecio = [
+  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+  LengthLimitingTextInputFormatter(12),
+];
+// Grosor en milímetros: número desde 0, sin guiones ni letras.
+final List<TextInputFormatter> _fGrosor = [
+  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+  LengthLimitingTextInputFormatter(10),
+];
+final List<TextInputFormatter> _fDescripcion = [
+  LengthLimitingTextInputFormatter(_kDescripcionMaxLen),
+];
+// Fila/columna del almacén: identificadores cortos (ej. "A", "3", "B2").
+final List<TextInputFormatter> _fUbicacion = [
+  FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')),
+  LengthLimitingTextInputFormatter(10),
+];
+final List<TextInputFormatter> _fNumeroTecnico = [
+  // Números positivos con decimales; sin signo negativo.
+  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+  LengthLimitingTextInputFormatter(10),
+];
+final List<TextInputFormatter> _fSerie = [
+  LengthLimitingTextInputFormatter(_kSerieMaxLen),
+];
 
 class AgregarProductoUI extends StatefulWidget {
   final VoidCallback onProductoAgregado;
@@ -30,6 +80,18 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
   late TextEditingController _precioController;
   late TextEditingController _grosorController;
   late TextEditingController _descripcionController;
+  late TextEditingController _filaController;
+  late TextEditingController _columnaController;
+
+  // Especificaciones técnicas (vidrio/aluminio) — misma lógica que el sitio web
+  late TextEditingController _planchaAnchoController;
+  late TextEditingController _planchaAltoController;
+  late TextEditingController _espesorController;
+  late TextEditingController _toleranciaController;
+  late TextEditingController _rebajeController;
+  late TextEditingController _largoBarraController;
+  late TextEditingController _serieController;
+  String? _formaSeleccionada;
 
   String? _categoriaSeleccionada;
   List<Categoria> _categorias = [];
@@ -52,6 +114,15 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
     _precioController = TextEditingController();
     _grosorController = TextEditingController();
     _descripcionController = TextEditingController();
+    _filaController = TextEditingController();
+    _columnaController = TextEditingController();
+    _planchaAnchoController = TextEditingController();
+    _planchaAltoController = TextEditingController();
+    _espesorController = TextEditingController();
+    _toleranciaController = TextEditingController();
+    _rebajeController = TextEditingController();
+    _largoBarraController = TextEditingController();
+    _serieController = TextEditingController();
     _categoriaSeleccionada = null;
     // si hay producto, entrar en modo edición y rellenar campos
     if (widget.producto != null) {
@@ -66,9 +137,49 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
       _descripcionController.text = p.descripcion ?? '';
       // Nota: _categoriaSeleccionada se establece después de cargar categorías
       // imagen is shown from URL when editing; user can choose new one
+      _cargarDetalleTecnico(p.id);
     }
     _cargarCategorias();
   }
+
+  Future<void> _cargarDetalleTecnico(String? productoId) async {
+    if (productoId == null) return;
+    final detalle = await _almacenService.obtenerDetalleProducto(productoId);
+    if (detalle == null || !mounted) return;
+    setState(() {
+      _planchaAnchoController.text = detalle['plancha_ancho_cm']?.toString() ?? '';
+      _planchaAltoController.text = detalle['plancha_alto_cm']?.toString() ?? '';
+      _espesorController.text = detalle['espesor_mm']?.toString() ?? '';
+      _toleranciaController.text = detalle['tolerancia_mm']?.toString() ?? '';
+      _rebajeController.text = detalle['rebaje_mm']?.toString() ?? '';
+      _largoBarraController.text = detalle['barra_largo_cm']?.toString() ?? '';
+      _serieController.text = detalle['serie']?.toString() ?? '';
+      _formaSeleccionada = detalle['forma']?.toString();
+    });
+  }
+
+  void _limpiarCamposTecnicos() {
+    _planchaAnchoController.clear();
+    _planchaAltoController.clear();
+    _espesorController.clear();
+    _toleranciaController.clear();
+    _rebajeController.clear();
+    _largoBarraController.clear();
+    _serieController.clear();
+    _formaSeleccionada = null;
+  }
+
+  Categoria? get _categoriaObj {
+    for (final c in _categorias) {
+      if (c.id == _categoriaSeleccionada) return c;
+    }
+    return null;
+  }
+
+  String get _categoriaNombreNormalizado =>
+      _categoriaObj?.descripcion.toLowerCase() ?? '';
+  bool get _esVidrio => _categoriaNombreNormalizado.contains('vidrio');
+  bool get _esAluminio => _categoriaNombreNormalizado.contains('aluminio');
 
   Future<void> _cargarCategorias() async {
     setState(() => _cargandoCategorias = true);
@@ -107,6 +218,15 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
     _precioController.dispose();
     _grosorController.dispose();
     _descripcionController.dispose();
+    _filaController.dispose();
+    _columnaController.dispose();
+    _planchaAnchoController.dispose();
+    _planchaAltoController.dispose();
+    _espesorController.dispose();
+    _toleranciaController.dispose();
+    _rebajeController.dispose();
+    _largoBarraController.dispose();
+    _serieController.dispose();
     super.dispose();
   }
 
@@ -152,14 +272,102 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
     _precioController.clear();
     _grosorController.clear();
     _descripcionController.clear();
+    _filaController.clear();
+    _columnaController.clear();
+    _limpiarCamposTecnicos();
     setState(() {
-      _categoriaSeleccionada = null;
+      // No se resetea la categoría: al registrar varios productos seguidos
+      // (caso más común) se mantiene seleccionada para no forzar a
+      // elegirla de nuevo en cada alta.
       _imagenBytes = null;
       _imagenFilename = null;
     });
   }
 
+  /// Valida un campo numérico de medida (mm/cm): admite 0, rechaza formatos
+  /// con ceros redundantes (ej. "000000") y, si se indica [maximo], lo respeta.
+  String? _validarNumeroMedida(
+    String etiqueta,
+    TextEditingController controller, {
+    double? maximo,
+    String? maximoDesc,
+  }) {
+    final texto = controller.text.trim();
+    if (texto.isEmpty) return null;
+    if (!_kFormatoNumero.hasMatch(texto)) {
+      return '$etiqueta tiene un formato inválido';
+    }
+    if (maximo != null && double.parse(texto) > maximo) {
+      final detalle = maximoDesc != null ? ' ($maximoDesc)' : '';
+      final maximoTxt = maximo == maximo.roundToDouble()
+          ? maximo.toStringAsFixed(0)
+          : maximo.toString();
+      return '$etiqueta no puede superar $maximoTxt$detalle';
+    }
+    return null;
+  }
+
+  /// Valida los campos técnicos (vidrio/aluminio) que estén visibles según
+  /// la categoría seleccionada. Devuelve el mensaje de error o null si todo
+  /// está bien.
+  String? _validarCamposTecnicos() {
+    // Ancho/alto de plancha (vidrio) y largo de barra (aluminio): mismo
+    // límite de 5 metros.
+    final camposLargos = <String, TextEditingController>{};
+    final camposCortos = <String, TextEditingController>{};
+
+    if (_esVidrio) {
+      camposLargos.addAll({
+        'Plancha ancho': _planchaAnchoController,
+        'Plancha alto': _planchaAltoController,
+      });
+      camposCortos.addAll({
+        'Espesor': _espesorController,
+        'Tolerancia': _toleranciaController,
+      });
+    } else if (_esAluminio) {
+      camposLargos.addAll({'Largo barra': _largoBarraController});
+      camposCortos.addAll({
+        'Rebaje': _rebajeController,
+        'Tolerancia': _toleranciaController,
+      });
+    }
+
+    for (final entry in camposLargos.entries) {
+      final error = _validarNumeroMedida(
+        entry.key,
+        entry.value,
+        maximo: _kMedidaLargaMaxCm,
+        maximoDesc: '5 metros',
+      );
+      if (error != null) return error;
+    }
+    for (final entry in camposCortos.entries) {
+      final error = _validarNumeroMedida(
+        entry.key,
+        entry.value,
+        maximo: _kMedidaCortaMax,
+      );
+      if (error != null) return error;
+    }
+
+    if (_esAluminio) {
+      final serie = _serieController.text.trim();
+      if (serie.length > _kSerieMaxLen) {
+        return 'La serie no puede superar $_kSerieMaxLen caracteres';
+      }
+    }
+
+    return null;
+  }
+
   Future<void> _agregarProducto() async {
+    // Evita envíos duplicados: si el usuario toca el botón varias veces muy
+    // rápido, cada toque puede invocar este método antes de que la UI
+    // alcance a repintarse con el botón deshabilitado (onPressed se resuelve
+    // en el build anterior). Sin este guard, eso genera productos repetidos.
+    if (_cargando) return;
+
     final nombre = _nombreController.text.trim();
     final codigo = _codigoController.text.trim();
     final descripcion = _descripcionController.text.trim();
@@ -170,8 +378,62 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
       return;
     }
 
-    if (_precioController.text.isEmpty) {
-      _snack("Ingresa el precio");
+    final tieneImagenExistente =
+        _editing && (widget.producto?.imagen?.isNotEmpty ?? false);
+    if (_imagenBytes == null && !tieneImagenExistente) {
+      _snack("Selecciona una imagen del producto");
+      return;
+    }
+
+    if (_categoriaSeleccionada == null) {
+      _snack("Selecciona una categoría");
+      return;
+    }
+
+    final cantidadTexto = _cantidadController.text.trim();
+    final cantidad = int.tryParse(cantidadTexto);
+    if (cantidadTexto.isEmpty || cantidad == null || cantidad < 1) {
+      _snack("La cantidad debe ser un número entero mayor o igual a 1");
+      return;
+    }
+
+    final precioTexto = _precioController.text.trim();
+    final precio = double.tryParse(precioTexto);
+    if (precioTexto.isEmpty || precio == null || precio <= 0) {
+      _snack("El precio debe ser un número mayor a 0");
+      return;
+    }
+
+    if (codigo.isNotEmpty && !RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(codigo)) {
+      _snack(
+        "El código solo puede contener letras, números, puntos, guiones y guiones bajos",
+      );
+      return;
+    }
+    if (codigo.length > _kCodigoMaxLen) {
+      _snack("El código no puede superar $_kCodigoMaxLen caracteres");
+      return;
+    }
+
+    if (grosor.isNotEmpty) {
+      if (!_kFormatoNumero.hasMatch(grosor)) {
+        _snack("El grosor tiene un formato inválido");
+        return;
+      }
+      if (double.parse(grosor) > _kMedidaCortaMax) {
+        _snack("El grosor no puede superar ${_kMedidaCortaMax.toStringAsFixed(2)}");
+        return;
+      }
+    }
+
+    if (descripcion.length > _kDescripcionMaxLen) {
+      _snack("La descripción no puede superar $_kDescripcionMaxLen caracteres");
+      return;
+    }
+
+    final errorTecnico = _validarCamposTecnicos();
+    if (errorTecnico != null) {
+      _snack(errorTecnico);
       return;
     }
 
@@ -189,14 +451,27 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
         }
       }
 
+      String? campo(TextEditingController c) =>
+          c.text.trim().isEmpty ? null : c.text.trim();
+
       final request = CrearProductoRequest(
         nombre: nombre,
         descripcion: descripcion.isEmpty ? null : descripcion,
         categoriaId: _categoriaSeleccionada,
-        precio: double.tryParse(_precioController.text) ?? 0,
-        cantidad: int.tryParse(_cantidadController.text) ?? 1,
+        precio: precio,
+        cantidad: cantidad,
         codigo: codigo.isEmpty ? null : codigo,
         grosor: grosor.isEmpty ? null : grosor,
+        planchaAnchoCm: _esVidrio ? campo(_planchaAnchoController) : null,
+        planchaAltoCm: _esVidrio ? campo(_planchaAltoController) : null,
+        espesorMm: _esVidrio ? campo(_espesorController) : null,
+        toleranciaMm: (_esVidrio || _esAluminio) ? campo(_toleranciaController) : null,
+        rebajeMm: _esAluminio ? campo(_rebajeController) : null,
+        barraLargoCm: _esAluminio ? campo(_largoBarraController) : null,
+        serie: _esAluminio ? campo(_serieController) : null,
+        forma: _esAluminio ? _formaSeleccionada : null,
+        fila: campo(_filaController),
+        columna: campo(_columnaController),
       );
       if (_editing && _productId != null) {
         final resp = await _almacenService.actualizarProductoConImagen(
@@ -338,15 +613,20 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
                                 hint: 'VT-001',
                                 controller: _codigoController,
                                 icono: Icons.qr_code,
+                                inputFormatters: _fCodigo,
                               ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
                               child: _Campo(
-                                label: 'Grosor',
-                                hint: 'Ej. 6mm',
+                                label: 'Grosor (mm)',
+                                hint: 'Ej. 6',
                                 controller: _grosorController,
                                 icono: Icons.straighten,
+                                tipo: const TextInputType.numberWithOptions(
+                                  decimal: true,
+                                ),
+                                inputFormatters: _fGrosor,
                               ),
                             ),
                           ],
@@ -361,6 +641,7 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
                                 controller: _cantidadController,
                                 icono: Icons.numbers,
                                 tipo: TextInputType.number,
+                                inputFormatters: _fCantidad,
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -370,9 +651,10 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
                                 hint: '0.00',
                                 controller: _precioController,
                                 icono: Icons.attach_money,
-                                tipo: TextInputType.numberWithOptions(
+                                tipo: const TextInputType.numberWithOptions(
                                   decimal: true,
                                 ),
+                                inputFormatters: _fPrecio,
                               ),
                             ),
                           ],
@@ -389,6 +671,51 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
                       children: [_dropdown()],
                     ),
 
+                    if (_esVidrio || _esAluminio) ...[
+                      const SizedBox(height: 14),
+                      // Sección especificaciones técnicas (según categoría)
+                      _Seccion(
+                        titulo: _esVidrio
+                            ? 'Especificaciones (vidrio)'
+                            : 'Especificaciones (aluminio)',
+                        icono: Icons.straighten,
+                        children: [_camposTecnicos()],
+                      ),
+                    ],
+
+                    const SizedBox(height: 14),
+
+                    // Sección ubicación en almacén
+                    _Seccion(
+                      titulo: 'Ubicación en almacén',
+                      icono: Icons.grid_view_outlined,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _Campo(
+                                label: 'Fila',
+                                hint: 'Ej. A',
+                                controller: _filaController,
+                                icono: Icons.table_rows_outlined,
+                                inputFormatters: _fUbicacion,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _Campo(
+                                label: 'Columna',
+                                hint: 'Ej. 3',
+                                controller: _columnaController,
+                                icono: Icons.view_column_outlined,
+                                inputFormatters: _fUbicacion,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+
                     const SizedBox(height: 14),
 
                     // Sección descripción
@@ -402,6 +729,7 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
                           controller: _descripcionController,
                           icono: Icons.text_fields,
                           maxLines: 3,
+                          inputFormatters: _fDescripcion,
                         ),
                       ],
                     ),
@@ -530,6 +858,130 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
       ),
     );
   }
+
+  Widget _campoTecnico({
+    required String label,
+    required String hint,
+    required TextEditingController controller,
+  }) {
+    return _Campo(
+      label: label,
+      hint: hint,
+      controller: controller,
+      icono: Icons.straighten,
+      tipo: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: _fNumeroTecnico,
+    );
+  }
+
+  Widget _camposTecnicos() {
+    final campos = <Widget>[];
+
+    if (_esVidrio) {
+      campos.addAll([
+        _campoTecnico(
+          label: 'Plancha ancho (cm) · máx. 500',
+          hint: 'Ej. 250',
+          controller: _planchaAnchoController,
+        ),
+        _campoTecnico(
+          label: 'Plancha alto (cm) · máx. 500',
+          hint: 'Ej. 180',
+          controller: _planchaAltoController,
+        ),
+        _campoTecnico(
+          label: 'Espesor (mm)',
+          hint: 'Ej. 6',
+          controller: _espesorController,
+        ),
+        _campoTecnico(
+          label: 'Tolerancia (mm)',
+          hint: 'Ej. 1',
+          controller: _toleranciaController,
+        ),
+      ]);
+    } else if (_esAluminio) {
+      campos.addAll([
+        _campoTecnico(
+          label: 'Rebaje (mm)',
+          hint: 'Ej. 2',
+          controller: _rebajeController,
+        ),
+        _campoTecnico(
+          label: 'Largo barra (cm) · máx. 500',
+          hint: 'Ej. 250',
+          controller: _largoBarraController,
+        ),
+        _campoTecnico(
+          label: 'Tolerancia (mm)',
+          hint: 'Ej. 1',
+          controller: _toleranciaController,
+        ),
+        _Campo(
+          label: 'Serie',
+          hint: 'Ej. Serie 20',
+          controller: _serieController,
+          icono: Icons.tag,
+          inputFormatters: _fSerie,
+        ),
+        _formaDropdown(),
+      ]);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final campo in campos) ...[
+          campo,
+          const SizedBox(height: 12),
+        ],
+      ],
+    );
+  }
+
+  Widget _formaDropdown() {
+    const opciones = {
+      'L': 'L (Ángulo)',
+      'U': 'U (Canal)',
+      'H': 'H (Cruceta)',
+      'riel': 'Riel',
+      'otro': 'Otro',
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Forma',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF4A5568),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF7F9FC),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFDDE3EC)),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: _formaSeleccionada,
+              isExpanded: true,
+              icon: const Icon(Icons.expand_more, color: Color(0xFF9D2612)),
+              hint: const Text('--', style: TextStyle(color: Colors.grey)),
+              items: opciones.entries
+                  .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
+                  .toList(),
+              onChanged: (v) => setState(() => _formaSeleccionada = v),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 // ── Widgets auxiliares ────────────────────────────────────────────────────────
@@ -597,6 +1049,7 @@ class _Campo extends StatelessWidget {
     required this.icono,
     this.tipo = TextInputType.text,
     this.maxLines = 1,
+    this.inputFormatters,
   });
 
   final String label;
@@ -605,6 +1058,7 @@ class _Campo extends StatelessWidget {
   final IconData icono;
   final TextInputType tipo;
   final int maxLines;
+  final List<TextInputFormatter>? inputFormatters;
 
   @override
   Widget build(BuildContext context) {
@@ -624,6 +1078,7 @@ class _Campo extends StatelessWidget {
           controller: controller,
           keyboardType: tipo,
           maxLines: maxLines,
+          inputFormatters: inputFormatters,
           style: const TextStyle(fontSize: 14),
           decoration: InputDecoration(
             hintText: hint,

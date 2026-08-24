@@ -65,6 +65,21 @@ class CrearProductoRequest {
   final String? grosor;
   final String? imagen; // URL o base64
 
+  // Especificaciones técnicas (tabla detalle_producto) — mismos campos que el sitio web.
+  final String? planchaAnchoCm; // vidrio
+  final String? planchaAltoCm; // vidrio
+  final String? espesorMm; // vidrio
+  final String? toleranciaMm; // vidrio y aluminio
+  final String? rebajeMm; // aluminio
+  final String? caraVisibleMm; // aluminio
+  final String? barraLargoCm; // aluminio
+  final String? serie; // aluminio
+  final String? forma; // aluminio
+
+  // Ubicación en almacén (tabla almacen, referenciada por productos.almacen_id).
+  final String? fila;
+  final String? columna;
+
   CrearProductoRequest({
     required this.nombre,
     this.descripcion,
@@ -74,6 +89,17 @@ class CrearProductoRequest {
     this.codigo,
     this.grosor,
     this.imagen,
+    this.planchaAnchoCm,
+    this.planchaAltoCm,
+    this.espesorMm,
+    this.toleranciaMm,
+    this.rebajeMm,
+    this.caraVisibleMm,
+    this.barraLargoCm,
+    this.serie,
+    this.forma,
+    this.fila,
+    this.columna,
   });
 
   Map<String, dynamic> toJson() {
@@ -86,6 +112,17 @@ class CrearProductoRequest {
       'codigo': codigo,
       'grosor': grosor,
       'IMG_P': imagen,
+      'plancha_ancho_cm': planchaAnchoCm,
+      'plancha_alto_cm': planchaAltoCm,
+      'espesor_mm': espesorMm,
+      'tolerancia_mm': toleranciaMm,
+      'rebaje_mm': rebajeMm,
+      'cara_visible_mm': caraVisibleMm,
+      'barra_largo_cm': barraLargoCm,
+      'serie': serie,
+      'forma': forma,
+      'fila': fila,
+      'columna': columna,
     };
   }
 }

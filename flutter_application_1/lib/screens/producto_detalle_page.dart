@@ -1,7 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_application_1/models/almacen_model.dart';
 import 'package:flutter_application_1/screens/agregar_producto_page.dart';
+import 'package:flutter_application_1/services/almacen_service.dart';
 import 'package:flutter_application_1/services/producto_action_service.dart';
+
+const Map<String, String> _formasProducto = {
+  'L': 'L (Ángulo)',
+  'U': 'U (Canal)',
+  'H': 'H (Cruceta)',
+  'riel': 'Riel',
+  'otro': 'Otro',
+};
 
 class ProductoDetallePage extends StatefulWidget {
   final Producto producto;
@@ -19,7 +28,64 @@ class ProductoDetallePage extends StatefulWidget {
 
 class _ProductoDetallePageState extends State<ProductoDetallePage> {
   final ProductoActionService _actionService = ProductoActionService();
+  final AlmacenService _almacenService = AlmacenService();
   bool _deleting = false;
+  Map<String, dynamic>? _detalle;
+  bool _cargandoDetalle = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _cargarDetalle();
+  }
+
+  Future<void> _cargarDetalle() async {
+    final id = widget.producto.id;
+    if (id == null) {
+      setState(() => _cargandoDetalle = false);
+      return;
+    }
+    final detalle = await _almacenService.obtenerDetalleProducto(id);
+    if (!mounted) return;
+    setState(() {
+      _detalle = detalle;
+      _cargandoDetalle = false;
+    });
+  }
+
+  /// Especificaciones técnicas presentes (etiqueta -> valor formateado),
+  /// en el mismo orden en que se muestran los campos al agregar/editar.
+  List<MapEntry<String, String>> _especificaciones() {
+    final d = _detalle;
+    if (d == null) return [];
+
+    String? texto(String campo) {
+      final valor = d[campo];
+      if (valor == null) return null;
+      final t = valor.toString().trim();
+      return t.isEmpty ? null : t;
+    }
+
+    final entradas = <MapEntry<String, String>>[];
+    void agregar(String etiqueta, String? valor) {
+      if (valor != null) entradas.add(MapEntry(etiqueta, valor));
+    }
+
+    agregar('Plancha ancho (cm)', texto('plancha_ancho_cm'));
+    agregar('Plancha alto (cm)', texto('plancha_alto_cm'));
+    agregar('Espesor (mm)', texto('espesor_mm'));
+    agregar('Rebaje (mm)', texto('rebaje_mm'));
+    agregar('Cara visible (mm)', texto('cara_visible_mm'));
+    agregar('Canal ancho (mm)', texto('canal_ancho_mm'));
+    agregar('Largo de barra (cm)', texto('barra_largo_cm'));
+    agregar('Tolerancia (mm)', texto('tolerancia_mm'));
+    final forma = texto('forma');
+    agregar('Forma', forma != null ? (_formasProducto[forma] ?? forma) : null);
+    agregar('Serie', texto('serie'));
+    agregar('Uso / servicio', texto('uso_servicio'));
+
+    return entradas;
+  }
 
   Future<void> _confirmEliminar() async {
     setState(() => _deleting = true);
@@ -199,6 +265,23 @@ class _ProductoDetallePageState extends State<ProductoDetallePage> {
                 ),
               ],
             ),
+            if (_cargandoDetalle) ...[
+              const SizedBox(height: 16),
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            ] else if (_especificaciones().isNotEmpty) ...[
+              const SizedBox(height: 16),
+              _sectionCard(
+                title: 'Especificaciones técnicas',
+                children: [
+                  for (final e in _especificaciones()) _infoTile(e.key, e.value),
+                ],
+              ),
+            ],
             const SizedBox(height: 16),
             _sectionCard(
               title: 'Descripcion',
