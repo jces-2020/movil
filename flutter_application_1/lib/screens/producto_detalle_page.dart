@@ -32,11 +32,17 @@ class _ProductoDetallePageState extends State<ProductoDetallePage> {
   bool _deleting = false;
   Map<String, dynamic>? _detalle;
   bool _cargandoDetalle = true;
+  // Ubicación en almacén: no viene en el Producto pasado por navegación
+  // (ese objeto sale de un listado/búsqueda, que no la incluye), así que se
+  // pide aparte con /obtener/<id>, igual que las especificaciones técnicas.
+  String? _fila;
+  String? _columna;
 
   @override
   void initState() {
     super.initState();
     _cargarDetalle();
+    _cargarUbicacionAlmacen();
   }
 
   Future<void> _cargarDetalle() async {
@@ -50,6 +56,17 @@ class _ProductoDetallePageState extends State<ProductoDetallePage> {
     setState(() {
       _detalle = detalle;
       _cargandoDetalle = false;
+    });
+  }
+
+  Future<void> _cargarUbicacionAlmacen() async {
+    final id = widget.producto.id;
+    if (id == null) return;
+    final resp = await _almacenService.obtenerProductoporId(id);
+    if (!mounted || !resp.success || resp.data == null) return;
+    setState(() {
+      _fila = resp.data!.fila;
+      _columna = resp.data!.columna;
     });
   }
 
@@ -114,6 +131,16 @@ class _ProductoDetallePageState extends State<ProductoDetallePage> {
     if (refreshed == true) {
       Navigator.of(context).pop(true);
     }
+  }
+
+  String _ubicacionAlmacenTexto() {
+    final fila = _fila?.trim() ?? '';
+    final columna = _columna?.trim() ?? '';
+    if (fila.isEmpty && columna.isEmpty) return 'No especificado';
+    if (fila.isNotEmpty && columna.isNotEmpty) {
+      return 'Fila $fila, Columna $columna';
+    }
+    return fila.isNotEmpty ? 'Fila $fila' : 'Columna $columna';
   }
 
   String _safeText(dynamic value, {String fallback = 'No especificado'}) {
@@ -225,7 +252,7 @@ class _ProductoDetallePageState extends State<ProductoDetallePage> {
                           children: [
                             Expanded(
                               child: _resumenDato(
-                                titulo: 'Precio',
+                                titulo: 'Precio del sistema',
                                 valor: p.precio != null
                                     ? _money(p.precio!)
                                     : 'No especificado',
@@ -256,13 +283,16 @@ class _ProductoDetallePageState extends State<ProductoDetallePage> {
                 _infoTile('Categoria', _safeText(widget.categoriaNombre)),
                 _infoTile('Grosor', _safeText(p.grosor)),
                 _infoTile(
-                  'Precio unitario',
+                  'Precio del sistema',
                   p.precio != null ? _money(p.precio!) : 'No especificado',
                 ),
+                if (p.precioTienda != null)
+                  _infoTile('Precio en tienda', _money(p.precioTienda!)),
                 _infoTile(
                   'Cantidad',
                   p.cantidad?.toString() ?? 'No especificado',
                 ),
+                _infoTile('Ubicación en almacén', _ubicacionAlmacenTexto()),
               ],
             ),
             if (_cargandoDetalle) ...[

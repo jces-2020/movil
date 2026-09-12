@@ -9,6 +9,7 @@ import 'package:flutter_application_1/services/almacen_service.dart';
 import 'package:flutter_application_1/screens/agregar_producto_page.dart';
 import 'package:flutter_application_1/screens/pedido_proveedor_screen.dart';
 import 'package:flutter_application_1/screens/producto_detalle_page.dart';
+import 'package:flutter_application_1/screens/proyectos_almacen_page.dart';
 import 'package:flutter_application_1/screens/reportes_screen.dart';
 import 'package:flutter_application_1/services/categoria_service.dart';
 
@@ -698,6 +699,8 @@ class _ProductosPageState extends State<ProductosPage> {
 
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).padding.bottom;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text(
@@ -708,51 +711,64 @@ class _ProductosPageState extends State<ProductosPage> {
         backgroundColor: rojo,
         elevation: 0,
       ),
-      bottomNavigationBar: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: const BoxDecoration(
-          color: Color.fromRGBO(255, 255, 255, 1),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _BottomAction(
-              icon: Icons.inventory_2,
-              label: 'Inventario',
-              active: _currentIndex == 0,
-              onTap: () {
-                setState(() => _currentIndex = 0);
-                _cargarProductos();
-              },
-            ),
-            _BottomAction(
-              icon: Icons.add,
-              label: 'Agregar',
-              active: _currentIndex == 1,
-              onTap: () => setState(() => _currentIndex = 1),
-            ),
-            _BottomAction(
-              icon: Icons.bar_chart,
-              label: 'Reportes',
-              active: _currentIndex == 2,
-              onTap: () => setState(() => _currentIndex = 2),
-            ),
-            _BottomAction(
-              icon: Icons.local_shipping_outlined,
-              label: 'Pedido',
-              active: _currentIndex == 3,
-              onTap: () => setState(() => _currentIndex = 3),
-            ),
-            _BottomAction(
-              icon: Icons.logout,
-              label: 'Salir',
-              onTap: () => context.go('/'),
-            ),
-          ],
+      bottomNavigationBar: Padding(
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: const BoxDecoration(
+            color: Color.fromRGBO(255, 255, 255, 1),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _BottomAction(
+                icon: Icons.inventory_2,
+                label: 'Inventario',
+                active: _currentIndex == 0,
+                onTap: () {
+                  setState(() => _currentIndex = 0);
+                  _cargarProductos();
+                },
+              ),
+              _BottomAction(
+                icon: Icons.add,
+                label: 'Agregar',
+                active: _currentIndex == 1,
+                onTap: () => setState(() => _currentIndex = 1),
+              ),
+              _BottomAction(
+                icon: Icons.bar_chart,
+                label: 'Reportes',
+                active: _currentIndex == 2,
+                onTap: () => setState(() => _currentIndex = 2),
+              ),
+              _BottomAction(
+                icon: Icons.local_shipping_outlined,
+                label: 'Pedido',
+                active: _currentIndex == 3,
+                onTap: () => setState(() => _currentIndex = 3),
+              ),
+              _BottomAction(
+                icon: Icons.apartment_outlined,
+                label: 'Proyectos',
+                active: _currentIndex == 4,
+                onTap: () => setState(() => _currentIndex = 4),
+              ),
+              _BottomAction(
+                icon: Icons.logout,
+                label: 'Salir',
+                onTap: () => context.go('/'),
+              ),
+            ],
+          ),
         ),
       ),
-      body: _buildBody(),
+      body: SafeArea(
+        top: true,
+        bottom: false,
+        child: _buildBody(),
+      ),
     );
   }
 }
@@ -975,8 +991,10 @@ Widget _buildBody() {
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
-                                          producto.precio != null
-                                              ? 'S/ ${producto.precio!.toStringAsFixed(2)}'
+                                          (producto.precioTienda ??
+                                                      producto.precio) !=
+                                                  null
+                                              ? 'S/ ${(producto.precioTienda ?? producto.precio)!.toStringAsFixed(2)}'
                                               : 'N/A',
                                           style: const TextStyle(
                                             color: Colors.white70,
@@ -1036,6 +1054,9 @@ Widget _buildBody() {
 
         case 3:
           return const PedidoProveedorScreen();
+
+        case 4:
+          return const ProyectosAlmacenPage();
 
         default:
           return const SizedBox.shrink();

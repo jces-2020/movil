@@ -78,6 +78,7 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
   late TextEditingController _codigoController;
   late TextEditingController _cantidadController;
   late TextEditingController _precioController;
+  late TextEditingController _precioTiendaController;
   late TextEditingController _grosorController;
   late TextEditingController _descripcionController;
   late TextEditingController _filaController;
@@ -112,6 +113,7 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
     _codigoController = TextEditingController();
     _cantidadController = TextEditingController(text: '1');
     _precioController = TextEditingController();
+    _precioTiendaController = TextEditingController();
     _grosorController = TextEditingController();
     _descripcionController = TextEditingController();
     _filaController = TextEditingController();
@@ -133,13 +135,45 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
       _codigoController.text = p.codigo ?? '';
       _cantidadController.text = (p.cantidad ?? 1).toString();
       _precioController.text = p.precio != null ? p.precio.toString() : '';
+      _precioTiendaController.text =
+          p.precioTienda != null ? p.precioTienda.toString() : '';
       _grosorController.text = p.grosor ?? '';
       _descripcionController.text = p.descripcion ?? '';
       // Nota: _categoriaSeleccionada se establece después de cargar categorías
       // imagen is shown from URL when editing; user can choose new one
       _cargarDetalleTecnico(p.id);
+      _cargarUbicacionAlmacen(p.id);
     }
     _cargarCategorias();
+    // Se agrega después de precargar edición para no disparar el recálculo
+    // con el valor ya guardado en base de datos.
+    _precioTiendaController.addListener(_actualizarPrecioSistemaDesdeTienda);
+  }
+
+  /// El precio del sistema se recalcula solo a partir del precio de tienda +
+  /// la comisión de Mercado Pago (3.49% + S/ 1.00), para que la empresa
+  /// reciba el precio de tienda íntegro tras la comisión.
+  void _actualizarPrecioSistemaDesdeTienda() {
+    final valor = double.tryParse(_precioTiendaController.text.trim());
+    if (valor != null && valor > 0) {
+      final calculado = (valor * 1.0349 + 1).toStringAsFixed(2);
+      if (_precioController.text != calculado) {
+        _precioController.text = calculado;
+      }
+    }
+  }
+
+  /// El objeto `Producto` recibido al entrar en modo edición viene de un
+  /// listado/búsqueda, que no trae fila/columna (solo `/obtener/{id}` las
+  /// incluye). Se pide el producto completo para precargar esos campos.
+  Future<void> _cargarUbicacionAlmacen(String? productoId) async {
+    if (productoId == null) return;
+    final resp = await _almacenService.obtenerProductoporId(productoId);
+    if (!mounted || !resp.success || resp.data == null) return;
+    setState(() {
+      _filaController.text = resp.data!.fila ?? '';
+      _columnaController.text = resp.data!.columna ?? '';
+    });
   }
 
   Future<void> _cargarDetalleTecnico(String? productoId) async {
@@ -216,6 +250,8 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
     _codigoController.dispose();
     _cantidadController.dispose();
     _precioController.dispose();
+    _precioTiendaController.removeListener(_actualizarPrecioSistemaDesdeTienda);
+    _precioTiendaController.dispose();
     _grosorController.dispose();
     _descripcionController.dispose();
     _filaController.dispose();
@@ -270,6 +306,7 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
     _codigoController.clear();
     _cantidadController.text = '1';
     _precioController.clear();
+    _precioTiendaController.clear();
     _grosorController.clear();
     _descripcionController.clear();
     _filaController.clear();
@@ -404,6 +441,16 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
       return;
     }
 
+    final precioTiendaTexto = _precioTiendaController.text.trim();
+    double? precioTienda;
+    if (precioTiendaTexto.isNotEmpty) {
+      precioTienda = double.tryParse(precioTiendaTexto);
+      if (precioTienda == null || precioTienda <= 0) {
+        _snack("El precio en tienda debe ser un número mayor a 0");
+        return;
+      }
+    }
+
     if (codigo.isNotEmpty && !RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(codigo)) {
       _snack(
         "El código solo puede contener letras, números, puntos, guiones y guiones bajos",
@@ -459,6 +506,7 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
         descripcion: descripcion.isEmpty ? null : descripcion,
         categoriaId: _categoriaSeleccionada,
         precio: precio,
+        precioTienda: precioTienda,
         cantidad: cantidad,
         codigo: codigo.isEmpty ? null : codigo,
         grosor: grosor.isEmpty ? null : grosor,
@@ -647,7 +695,7 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
                             const SizedBox(width: 12),
                             Expanded(
                               child: _Campo(
-                                label: 'Precio Unit. *',
+                                label: 'Precio del sistema *',
                                 hint: '0.00',
                                 controller: _precioController,
                                 icono: Icons.attach_money,
@@ -658,6 +706,17 @@ class _AgregarProductoUIState extends State<AgregarProductoUI> {
                               ),
                             ),
                           ],
+                        ),
+                        const SizedBox(height: 12),
+                        _Campo(
+                          label: 'Precio en tienda (opcional)',
+                          hint: '0.00',
+                          controller: _precioTiendaController,
+                          icono: Icons.storefront_outlined,
+                          tipo: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          inputFormatters: _fPrecio,
                         ),
                       ],
                     ),

@@ -20,6 +20,11 @@ class AlmacenService {
       headers['Authorization'] = 'Bearer $token';
     }
 
+    const mobileKey = String.fromEnvironment('MOBILE_API_KEY', defaultValue: '');
+    if (mobileKey.isNotEmpty) {
+      headers['X-Mobile-Key'] = mobileKey;
+    }
+
     return headers;
   }
 
@@ -27,6 +32,8 @@ class AlmacenService {
     String? message,
     String? details,
     String fallback = 'Error en el servidor',
+    int? statusCode,
+    String? rawBody,
   }) {
     final combined = '${message ?? ''} ${details ?? ''}'.toLowerCase();
     if (combined.contains('productos_codigo_key') ||
@@ -36,6 +43,16 @@ class AlmacenService {
     }
     if ((message ?? '').trim().isNotEmpty) {
       return message!.trim();
+    }
+    // El backend no devolvió un mensaje utilizable (probablemente la respuesta
+    // no fue JSON: error crudo del servidor/proxy). Mostrar el código HTTP y
+    // un fragmento del cuerpo ayuda a diagnosticar en vez del texto genérico.
+    if (statusCode != null) {
+      final body = (rawBody ?? '').trim();
+      final snippet = body.isEmpty
+          ? ''
+          : ': ${body.substring(0, body.length > 200 ? 200 : body.length)}';
+      return '$fallback (HTTP $statusCode)$snippet';
     }
     return fallback;
   }
@@ -177,6 +194,8 @@ class AlmacenService {
             message: data['message']?.toString(),
             details: data['details']?.toString(),
             fallback: 'Error al crear producto',
+            statusCode: response.statusCode,
+            rawBody: response.body,
           ),
         );
       }
@@ -251,6 +270,8 @@ class AlmacenService {
             message: data['message']?.toString(),
             details: data['details']?.toString(),
             fallback: 'Error al actualizar producto',
+            statusCode: response.statusCode,
+            rawBody: response.body,
           ),
         );
       }
@@ -314,6 +335,8 @@ class AlmacenService {
             message: data['message']?.toString(),
             details: data['details']?.toString(),
             fallback: 'Error al actualizar producto',
+            statusCode: response.statusCode,
+            rawBody: response.body,
           ),
         );
       }
@@ -367,14 +390,19 @@ class AlmacenService {
     }
   }
 
-  /// Eliminar un producto
-  Future<AlmacenResponse<void>> eliminarProducto(String id) async {
+  /// Eliminar un producto. Si tiene ventas concluidas, el backend responde
+  /// 409 con `requiere_confirmacion: true` en vez de borrar; hay que
+  /// reintentar con `forzar: true` tras confirmar con el usuario.
+  Future<AlmacenResponse<void>> eliminarProducto(
+    String id, {
+    bool forzar = false,
+  }) async {
     try {
+      final url = Uri.parse(
+        '$_baseUrl/api/flutter/productos/eliminar/$id${forzar ? '?forzar=1' : ''}',
+      );
       final response = await http
-          .delete(
-            Uri.parse('$_baseUrl/api/flutter/productos/eliminar/$id'),
-            headers: await _headers(),
-          )
+          .delete(url, headers: await _headers())
           .timeout(const Duration(seconds: 10));
 
       final data = jsonDecode(response.body);
@@ -388,6 +416,7 @@ class AlmacenService {
         return AlmacenResponse(
           success: false,
           message: data['message'] ?? 'Error al eliminar producto',
+          requiereConfirmacion: data['requiere_confirmacion'] ?? false,
         );
       }
     } catch (e) {

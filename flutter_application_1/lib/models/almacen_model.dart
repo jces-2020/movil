@@ -6,9 +6,15 @@ class Producto {
   final String? categoriaId;
   final String? imagen;
   final double? precio;
+  final double? precioTienda;
   final int? cantidad;
   final String? codigo;
   final String? grosor;
+  // Ubicación en almacén (tabla almacen, referenciada por productos.almacen_id).
+  // Solo viene presente cuando el producto se obtuvo con /obtener/<id> o
+  // /actualizar/<id>; los listados (/listar, /buscar) no la incluyen.
+  final String? fila;
+  final String? columna;
 
   Producto({
     this.id,
@@ -17,9 +23,12 @@ class Producto {
     this.categoriaId,
     this.imagen,
     this.precio,
+    this.precioTienda,
     this.cantidad,
     this.codigo,
     this.grosor,
+    this.fila,
+    this.columna,
   });
 
   factory Producto.fromJson(Map<String, dynamic> json) {
@@ -32,11 +41,16 @@ class Producto {
       precio: (json['precio_unitario'] is num)
           ? (json['precio_unitario'] as num).toDouble()
           : (json['precio'] is num ? (json['precio'] as num).toDouble() : null),
+      precioTienda: (json['precio_tienda'] is num)
+          ? (json['precio_tienda'] as num).toDouble()
+          : null,
       cantidad: json['cantidad'] is num
           ? (json['cantidad'] as num).toInt()
           : null,
       codigo: json['codigo']?.toString(),
       grosor: json['grosor']?.toString(),
+      fila: json['fila']?.toString(),
+      columna: json['columna']?.toString(),
     );
   }
 
@@ -47,9 +61,12 @@ class Producto {
       'categoria_id': categoriaId,
       'IMG_P': imagen,
       'precio_unitario': precio,
+      'precio_tienda': precioTienda,
       'cantidad': cantidad,
       'codigo': codigo,
       'grosor': grosor,
+      'fila': fila,
+      'columna': columna,
     };
   }
 }
@@ -60,6 +77,7 @@ class CrearProductoRequest {
   final String? descripcion;
   final String? categoriaId;
   final double precio;
+  final double? precioTienda;
   final int? cantidad;
   final String? codigo;
   final String? grosor;
@@ -85,6 +103,7 @@ class CrearProductoRequest {
     this.descripcion,
     this.categoriaId,
     required this.precio,
+    this.precioTienda,
     this.cantidad,
     this.codigo,
     this.grosor,
@@ -108,6 +127,7 @@ class CrearProductoRequest {
       'descripcion': descripcion,
       'categoria_id': categoriaId,
       'precio_unitario': precio,
+      'precio_tienda': precioTienda,
       'cantidad': cantidad,
       'codigo': codigo,
       'grosor': grosor,
@@ -132,8 +152,14 @@ class AlmacenResponse<T> {
   final bool success;
   final T? data;
   final String message;
+  final bool requiereConfirmacion;
 
-  AlmacenResponse({required this.success, this.data, required this.message});
+  AlmacenResponse({
+    required this.success,
+    this.data,
+    required this.message,
+    this.requiereConfirmacion = false,
+  });
 
   factory AlmacenResponse.fromJson(
     Map<String, dynamic> json,
@@ -143,6 +169,7 @@ class AlmacenResponse<T> {
       success: json['success'] ?? false,
       data: json['data'] != null ? dataConverter(json['data']) : null,
       message: json['message'] ?? '',
+      requiereConfirmacion: json['requiere_confirmacion'] ?? false,
     );
   }
 }

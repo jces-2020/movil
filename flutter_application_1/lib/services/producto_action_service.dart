@@ -50,9 +50,37 @@ class ProductoActionService {
     if (ok != true) return false;
 
     final request = EliminarProductoRequest(productoId: producto.id ?? '');
-    final resp = await eliminarProducto(request);
+    var resp = await eliminarProducto(request);
 
     if (!context.mounted) return false;
+
+    // El producto tiene ventas ya concluidas: pedir confirmación explícita
+    // de que se perderá la trazabilidad, y reintentar forzando el borrado.
+    if (!resp.success && resp.requiereConfirmacion) {
+      final confirmarForzado = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Producto con ventas registradas'),
+          content: Text(resp.mensaje),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(c).pop(false),
+              child: const Text('Cancelar'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(c).pop(true),
+              child: const Text('Sí, eliminar de todos modos'),
+            ),
+          ],
+        ),
+      );
+
+      if (confirmarForzado != true) return false;
+      if (!context.mounted) return false;
+
+      resp = await eliminarProducto(request, forzar: true);
+      if (!context.mounted) return false;
+    }
 
     if (resp.success) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -67,15 +95,19 @@ class ProductoActionService {
     }
   }
 
-  /// Elimina un producto usando el servicio de acciones
+  /// Elimina un producto usando el servicio de acciones. Si el producto tiene
+  /// ventas concluidas, el backend responde con `requiere_confirmacion: true`
+  /// en vez de borrar; reintentar con `forzar: true` tras confirmar.
   Future<ProductoActionResponse> eliminarProducto(
-    EliminarProductoRequest request,
-  ) async {
+    EliminarProductoRequest request, {
+    bool forzar = false,
+  }) async {
     try {
       final response = await http
           .delete(
             Uri.parse(
-              '$_baseUrl/api/flutter/productos/eliminar/${request.productoId}',
+              '$_baseUrl/api/flutter/productos/eliminar/${request.productoId}'
+              '${forzar ? '?forzar=1' : ''}',
             ),
             headers: await _headers(),
           )
@@ -96,6 +128,7 @@ class ProductoActionService {
           mensaje: data['message'] ?? 'Error al eliminar producto',
           productoId: request.productoId,
           accion: 'eliminar',
+          requiereConfirmacion: data['requiere_confirmacion'] ?? false,
         );
       }
     } catch (e) {

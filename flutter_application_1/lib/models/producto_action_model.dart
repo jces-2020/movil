@@ -4,12 +4,14 @@ class ProductoActionResponse {
   final String mensaje;
   final String? productoId;
   final String? accion; // 'eliminar', 'editar', etc.
+  final bool requiereConfirmacion;
 
   ProductoActionResponse({
     required this.success,
     required this.mensaje,
     this.productoId,
     this.accion,
+    this.requiereConfirmacion = false,
   });
 
   factory ProductoActionResponse.fromJson(Map<String, dynamic> json) {
@@ -18,6 +20,7 @@ class ProductoActionResponse {
       mensaje: json['mensaje'] ?? json['message'] ?? '',
       productoId: json['producto_id']?.toString(),
       accion: json['accion']?.toString(),
+      requiereConfirmacion: json['requiere_confirmacion'] ?? false,
     );
   }
 
